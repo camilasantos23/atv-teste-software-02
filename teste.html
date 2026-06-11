@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Executador de Testes - Prático 02</title>
+    <style>
+        body { font-family: monospace; background: #1e1e1e; color: #fff; padding: 20px; }
+        .passou { color: #4af626; }
+        .falhou { color: #ff5c5c; font-weight: bold; }
+        h2 { border-bottom: 1px solid #444; padding-bottom: 5px; margin-top: 30px; color: #00bcd4;}
+    </style>
+</head>
+<body>
+    <h1>Relatório de Execução de Testes de Software</h1>
+    <div id="resultados"></div>
+
+    <div id="sandbox" style="display:none;">
+        <ul id="lista-tarefas"></ul>
+        <ul id="lista-finalizadas"></ul>
+    </div>
+
+    <script src="script.js"></script>
+
+    <script>
+        const painel = document.getElementById('resultados');
+
+        function assert(condicao, mensagem) {
+            const div = document.createElement('div');
+            if (condicao) {
+                div.className = 'passou';
+                div.innerText = `[SUCESSO] - ${mensagem}`;
+            } else {
+                div.className = 'falhou';
+                div.innerText = `[FALHA] - ${mensagem}`;
+            }
+            painel.appendChild(div);
+        }
+
+        function secao(titulo) {
+            const h2 = document.createElement('h2');
+            h2.innerText = titulo;
+            painel.appendChild(h2);
+        }
+
+        function resetarAmbiente() {
+            tarefas = [];
+            proximoId = 1;
+        }
+
+        // 1. TESTES DE UNIDADE 
+        secao("Testes de Unidade");
+
+        resetarAmbiente();
+        // RF-01
+        cadastrarTarefa("Estudar para T02");
+        assert(tarefas.length === 1 && tarefas[0].titulo === "Estudar para T02", "RF-01: Cadastro de nova tarefa funciona isoladamente.");
+
+        // RF-02
+        cadastrarTarefa("Trabalho de Redes", "Alta");
+        assert(tarefas[1].prioridade === "Alta", "RF-02: Assinalar prioridade funciona corretamente.");
+
+        // RF-03
+        cancelarTarefa(1);
+        assert(tarefas[0].status === "Cancelada", "RF-03: Cancelamento de tarefa altera o status com sucesso.");
+
+        // RF-04
+        finalizarTarefa(2);
+        assert(tarefas[1].status === "Finalizada", "RF-04: Finalização de tarefa altera o status com sucesso.");
+
+        // RF-05
+        resetarAmbiente();
+        cadastrarTarefa("Tarefa Ativa");
+        assert(listarExistentes().length === 1, "RF-05: Listagem de tarefas existentes ignora finalizadas/canceladas.");
+
+        // RF-06
+        resetarAmbiente();
+        cadastrarTarefa("Concluída");
+        finalizarTarefa(1);
+        assert(listarFinalizadas().length === 1, "RF-06: Listagem de finalizadas traz apenas itens com status 'Finalizada'.");
+
+        // RF-07
+        resetarAmbiente();
+        cadastrarTarefa("Prova de Matemática");
+        cadastrarTarefa("Trabalho de História");
+        assert(pesquisarPorTitulo("Matemática").length === 1, "RF-07: Pesquisa localiza tarefas por atributos de texto.");
+
+
+        // 2. TESTES DE INTEGRAÇÃO 
+        secao("Testes de Integração");
+
+        // Teste 1: Fluxo de Cadastrar e logo em seguida Cancelar
+        resetarAmbiente();
+        const t1 = cadastrarTarefa("Tarefa Integração 1");
+        cancelarTarefa(t1.id);
+        assert(listarExistentes().length === 0 && tarefas[0].status === "Cancelada", "Integracao 1: Cadastro integrado ao Cancelamento funcionou.");
+
+        // Teste 2: Fluxo de Cadastrar e logo em seguida Finalizar
+        resetarAmbiente();
+        const t2 = cadastrarTarefa("Tarefa Integração 2");
+        finalizarTarefa(t2.id);
+        assert(listarFinalizadas().length === 1, "Integracao 2: Cadastro integrado à Finalização funcionou.");
+
+        // Teste 3: Tentativa de finalizar um ID que não existe (Mecanismo de busca + alteração)
+        resetarAmbiente();
+        const retornoInexistente = finalizarTarefa(999);
+        assert(retornoInexistente === undefined, "Integracao 3: Sistema responde de forma segura a IDs inexistentes.");
+
+        // Teste 4: Integração de pesquisa com cadeia vazia trazendo tudo
+        resetarAmbiente();
+        cadastrarTarefa("A"); cadastrarTarefa("B");
+        assert(pesquisarPorTitulo("").length === 2, "Integracao 4: Filtro integrado aceita strings vazias para listagem geral.");
+
+        // Teste 5: Cadastro múltiplo sequencial avaliando incremento de ID automático
+        resetarAmbiente();
+        cadastrarTarefa("T1"); cadastrarTarefa("T2"); cadastrarTarefa("T3");
+        assert(tarefas[2].id === 3, "Integracao 5: Gerador de chaves integrado incrementa corretamente de forma encadeada.");
+
+
+
+        // 3. TESTES DE SISTEMA
+        secao("Testes de Sistema");
+
+        // Teste 1: Simulação do comportamento do Usuário inserindo dados e atualizando a Tela
+        resetarAmbiente();
+        cadastrarTarefa("Visual do Usuário", "Alta");
+        atualizarTela();
+        const htmlGerado = document.getElementById('lista-tarefas').innerHTML;
+        assert(htmlGerado.includes("Visual do Usuário") && htmlGerado.includes("Alta"), "Sistema 1: Usuário vê os dados refletidos perfeitamente na interface.");
+
+        // Teste 2: Mudança de estado visual ao finalizar uma tarefa em lote
+        resetarAmbiente();
+        cadastrarTarefa("Testar Botão Finalizar");
+        aoFinalizar(1); // Simula o clique no botão ✓ da tela
+        assert(document.getElementById('lista-tarefas').innerHTML === "" && document.getElementById('lista-finalizadas').innerHTML.includes("Finalizada"), "Sistema 2: Clique em finalizar altera as colunas de exibição visual.");
+
+        // Teste 3: Comportamento do sistema ao simular digitação na barra de buscas
+        resetarAmbiente();
+        cadastrarTarefa("Fazer Café");
+        cadastrarTarefa("Limpar Mesa");
+        const resultadosBusca = pesquisarPorTitulo("Café");
+        atualizarTela(resultadosBusca); 
+        assert(document.getElementById('lista-tarefas').innerHTML.includes("Fazer Café") && !document.getElementById('lista-tarefas').innerHTML.includes("Limpar Mesa"), "Sistema 3: Interface filtra dinamicamente as linhas exibidas em tempo de digitação.");
+
+        // Teste 4: Tratamento de entradas inválidas ou vazias submetidas pelo usuário
+        resetarAmbiente();
+        const tarefaInvalida = cadastrarTarefa("");
+        assert(tarefaInvalida === null, "Sistema 4: Interface e regra barram a criação de registros com campos em branco.");
+
+        // Teste 5: Ciclo de vida operacional completo do ponto de vista do cliente
+        resetarAmbiente();
+        cadastrarTarefa("Tarefa Inicial", "Baixa"); 
+        aoCancelar(1); 
+        atualizarTela();
+        assert(document.getElementById('lista-tarefas').children.length === 0, "Sistema 5: Ciclo completo executado; a interface eliminou a pendência da tela com sucesso.");
+
+    </script>
+</body>
+</html>
